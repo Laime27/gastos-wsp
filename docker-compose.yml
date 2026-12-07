@@ -1,0 +1,87 @@
+name: gastos-wsp
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE:-gastos_wsp}
+      MYSQL_USER: ${DB_USERNAME:?Falta DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD}
+      TZ: UTC
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  back:
+    build: ./back-gasto-wsp
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE: ${DB_DATABASE:-gastos_wsp}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET}
+      JWT_TTL: ${JWT_TTL:-1d}
+      BOT_API_KEY: ${BOT_API_KEY:?Falta BOT_API_KEY}
+      BOT_URL: http://bot:3001
+      BOT_ADMIN_PHONES: ${BOT_ADMIN_PHONES:-}
+      OBSERVE_APP_KEY: ${OBSERVE_APP_KEY:-YOUR_APP_KEY}
+      OBSERVE_APP_SECRET: ${OBSERVE_APP_SECRET:-YOUR_APP_SECRET}
+
+  bot:
+    build: ./bot-gasto-wsp
+    restart: unless-stopped
+    depends_on:
+      - back
+    environment:
+      API_URL: http://back:3000/api
+      BOT_API_KEY: ${BOT_API_KEY}
+      GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-}
+      BOT_TIMEZONE: ${BOT_TIMEZONE:-America/Lima}
+      DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-51}
+      AUTH_DIR: /app/auth_info
+      ALLOWED_PHONES: ${ALLOWED_PHONES:-}
+      SELF_CHAT: ${SELF_CHAT:-true}
+      REPLY_UNREGISTERED: ${REPLY_UNREGISTERED:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      BOT_HTTP_HOST: 0.0.0.0
+      BOT_HTTP_PORT: 3001
+    volumes:
+      - bot_auth:/app/auth_info
+
+  web:
+    build: ./front-gasto-wsp
+    restart: unless-stopped
+    depends_on:
+      - back
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql_data:
+  bot_auth:
+  caddy_data:
+  caddy_config:

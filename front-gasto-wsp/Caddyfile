@@ -1,0 +1,17 @@
+# DOMAIN viene del .env: "midominio.com" => HTTPS automático; ":80" => solo HTTP (pruebas locales)
+{$DOMAIN::80} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy back:3000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+}
